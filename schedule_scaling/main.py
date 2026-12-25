@@ -93,7 +93,10 @@ async def process_deployment(
         schedule_expr = schedule.get("schedule", None)
 
         if not schedule_expr:
-            return
+            logger.warning(
+                f"Ignoring expression with no schedule in {namespace}/{name}: {schedule}"
+            )
+            continue
 
         schedule_timezone = schedule.get("tz", None)
         logger.debug("%s %s", deployment, schedule)
