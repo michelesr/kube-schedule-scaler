@@ -3,7 +3,13 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from freezegun import freeze_time
-from kubernetes_asyncio.client.models import V1Deployment, V1ObjectMeta
+from kubernetes_asyncio.client.models import (
+    V1Deployment,
+    V1DeploymentSpec,
+    V1LabelSelector,
+    V1ObjectMeta,
+    V1PodTemplateSpec,
+)
 
 
 @pytest.fixture
@@ -44,7 +50,11 @@ def create_mock_event(
                 namespace=namespace,
                 annotations=annotations or {},
                 resource_version=resource_version,
-            )
+            ),
+            spec=V1DeploymentSpec(
+                selector=V1LabelSelector(),
+                template=V1PodTemplateSpec(),
+            ),
         ),
     }
 

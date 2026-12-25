@@ -1,2 +1,2 @@
-kubernetes_asyncio==33.3.0
+kubernetes_asyncio==37.3.0
 croniter==2.0.7
