@@ -269,7 +269,9 @@ async def collect_scaling_jobs(ds: DeploymentStore, queue: asyncio.Queue):
     logger.info("Collector task started")
 
     while True:
-        for deployment, schedule_action in ds.items():
+        # since the DeploymentStore dict can be changed async, we iterate over a safe list of items
+        # to avoid "RuntimeError: dictionary changed size during iteration"
+        for deployment, schedule_action in list(ds.items()):
             await process_deployment(deployment, schedule_action, queue)
         await asyncio.sleep(get_wait_sec())
 
