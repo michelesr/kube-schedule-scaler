@@ -5,9 +5,10 @@ import asyncio
 import json
 import logging
 import os
+from collections.abc import Coroutine
 from datetime import datetime, timedelta
 from enum import Enum
-from typing import Coroutine, cast
+from typing import cast
 
 import dateutil
 from croniter import croniter
@@ -27,6 +28,7 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s - %(filename)s:%(lineno)d - %(message)s",
     datefmt="%d-%m-%Y %H:%M:%S",
 )
+logger = logging.getLogger(__name__)
 
 
 class ScaleTarget(Enum):
@@ -38,9 +40,9 @@ def parse_schedules(schedules: str, identifier: tuple[str, str]) -> ScheduleActi
     """Parse the JSON schedule"""
     try:
         return json.loads(schedules)
-    except (TypeError, json.JSONDecodeError) as err:
-        logging.error("%s - Error in parsing JSON %s", identifier, schedules)
-        logging.exception(err)
+    except (TypeError, json.JSONDecodeError):
+        logger.error("%s - Error in parsing JSON %s", identifier, schedules)
+        logger.exception("")
         return []
 
 
@@ -94,14 +96,14 @@ async def process_deployment(
             return
 
         schedule_timezone = schedule.get("tz", None)
-        logging.debug("%s %s", deployment, schedule)
+        logger.debug("%s %s", deployment, schedule)
 
         # if less than 60 seconds have passed from the trigger
         if get_delta_sec(schedule_expr, schedule_timezone) < 60:
             if replicas is not None:
                 item = (ScaleTarget.DEPLOYMENT, name, namespace, replicas)
                 await queue.put(item)
-                logging.debug(f"Queue item added: {item}")
+                logger.debug(f"Queue item added: {item}")
             if min_replicas is not None or max_replicas is not None:
                 item = (
                     ScaleTarget.HORIZONAL_POD_AUTOSCALER,
@@ -111,7 +113,7 @@ async def process_deployment(
                     max_replicas,
                 )
                 await queue.put(item)
-                logging.debug(f"Queue item added: {item}")
+                logger.debug(f"Queue item added: {item}")
 
 
 async def scale_deployment(name: str, namespace: str, replicas: int) -> None:
@@ -129,14 +131,14 @@ async def scale_deployment(name: str, namespace: str, replicas: int) -> None:
             ),
         )
 
-        logging.info(
+        logger.info(
             "Deployment %s/%s scaled to %s replicas", namespace, name, replicas
         )
     except ApiException as e:
         if e.status == 404:
-            logging.warning("Deployment %s/%s not found", namespace, name)
+            logger.warning("Deployment %s/%s not found", namespace, name)
         else:
-            logging.error("API error patching deployment %s/%s: %s", namespace, name, e)
+            logger.error("API error patching deployment %s/%s: %s", namespace, name, e)
 
 
 async def scale_hpa(
@@ -168,19 +170,19 @@ async def scale_hpa(
         )
 
         if min_replicas:
-            logging.info(
+            logger.info(
                 "HPA %s/%s minReplicas set to %s", namespace, name, min_replicas
             )
         if max_replicas:
-            logging.info(
+            logger.info(
                 "HPA %s/%s maxReplicas set to %s", namespace, name, max_replicas
             )
 
     except ApiException as e:
         if e.status == 404:
-            logging.warning("HPA %s/%s not found", namespace, name)
+            logger.warning("HPA %s/%s not found", namespace, name)
         else:
-            logging.error("API error patching HPA %s/%s: %s", namespace, name, e)
+            logger.error("API error patching HPA %s/%s: %s", namespace, name, e)
 
 
 def process_watch_event(ds: DeploymentStore, event: dict) -> str:
@@ -194,15 +196,15 @@ def process_watch_event(ds: DeploymentStore, event: dict) -> str:
         last_resource_version = cast(
             str, cast(V1ObjectMeta, obj.metadata).resource_version
         )
-    logging.debug(f"watch last_resource_version -> {last_resource_version}")
+    logger.debug(f"watch last_resource_version -> {last_resource_version}")
 
     match event_type:
         case "ADDED" | "MODIFIED" | "DELETED":
             if not isinstance(obj, V1Deployment):
-                raise ValueError(f"{event_type} event is not a V1Deployment object")
+                raise TypeError(f"{event_type} event is not a V1Deployment object")
 
             metadata = cast(V1ObjectMeta, obj.metadata)
-            logging.debug(f"watch {event_type}: {metadata.namespace}/{metadata.name}")
+            logger.debug(f"watch {event_type}: {metadata.namespace}/{metadata.name}")
             key = (cast(str, metadata.namespace), cast(str, metadata.name))
 
             if event_type != "DELETED" and (
@@ -215,7 +217,7 @@ def process_watch_event(ds: DeploymentStore, event: dict) -> str:
             else:
                 ds.pop(key, None)
         case _:
-            logging.debug(f"watch {event_type} {obj}")
+            logger.debug(f"watch {event_type} {obj}")
 
     return last_resource_version
 
@@ -225,7 +227,7 @@ async def watch_deployments(ds: DeploymentStore):
     if apps_v1 is None:
         raise ValueError("apps_v1 client not initialized")
 
-    logging.info("Watcher task started")
+    logger.info("Watcher task started")
 
     w = watch.Watch()
     last_resource_version = None
@@ -238,19 +240,19 @@ async def watch_deployments(ds: DeploymentStore):
                 allow_watch_bookmarks=True,
             ):
                 if not isinstance(event, dict):
-                    logging.warning(f"Skipping non dict event data: {event}")
+                    logger.warning(f"Skipping non dict event data: {event}")
                     continue
 
                 last_resource_version = process_watch_event(ds, event)
 
-                logging.debug(f"Deployments: {ds}")
+                logger.debug(f"Deployments: {ds}")
 
         except ApiException as e:
-            logging.error(f"Kubernetes API error: {e}")
+            logger.error(f"Kubernetes API error: {e}")
 
             # Handle 410 Gone (Resource version too old)
             if e.status == 410:
-                logging.debug("Resetting watch last_resource_version: expired")
+                logger.debug("Resetting watch last_resource_version: expired")
                 last_resource_version = None
                 ds.clear()
             else:
@@ -261,7 +263,7 @@ async def collect_scaling_jobs(ds: DeploymentStore, queue: asyncio.Queue):
     """
     Checks the store every minute and puts jobs into the queue.
     """
-    logging.info("Collector task started")
+    logger.info("Collector task started")
 
     while True:
         for deployment, schedule_action in ds.items():
@@ -271,11 +273,11 @@ async def collect_scaling_jobs(ds: DeploymentStore, queue: asyncio.Queue):
 
 async def process_scaling_jobs(queue: asyncio.Queue) -> None:
     """Processes scaling jobs"""
-    logging.info("Processor task started")
+    logger.info("Processor task started")
 
     while True:
         item = await queue.get()
-        logging.debug(f"Queue item extracted: {item}")
+        logger.debug(f"Queue item extracted: {item}")
         match item[0]:
             case ScaleTarget.DEPLOYMENT:
                 await scale_deployment(*item[1:])
@@ -308,7 +310,7 @@ async def main():
         try:
             await asyncio.gather(*tasks)
         except asyncio.CancelledError:
-            logging.info("Interrupted")
+            logger.info("Interrupted")
 
 
 if __name__ == "__main__":
