@@ -134,9 +134,7 @@ async def scale_deployment(name: str, namespace: str, replicas: int) -> None:
             ),
         )
 
-        logger.info(
-            "Deployment %s/%s scaled to %s replicas", namespace, name, replicas
-        )
+        logger.info("Deployment %s/%s scaled to %s replicas", namespace, name, replicas)
     except ApiException as e:
         if e.status == 404:
             logger.warning("Deployment %s/%s not found", namespace, name)
@@ -238,7 +236,7 @@ async def watch_deployments(ds: DeploymentStore):
     while True:
         try:
             # passing a None resource_version to w.stream() is problematic for
-            # some clients that stop receiving events; doing a list to get 
+            # some clients that stop receiving events; doing a list to get
             # an explicit last_resource_version to pass seems to fix the issue
             if last_resource_version is None:
                 deployments = await apps_v1.list_deployment_for_all_namespaces()
