@@ -33,7 +33,7 @@ logger = logging.getLogger(__name__)
 
 class ScaleTarget(Enum):
     DEPLOYMENT = 0
-    HORIZONAL_POD_AUTOSCALER = 1
+    HORIZONTAL_POD_AUTOSCALER = 1
 
 
 def parse_schedules(schedules: str, identifier: tuple[str, str]) -> ScheduleActions:
@@ -115,7 +115,7 @@ async def process_deployment(
                 logger.debug(f"Queue item added: {item}")
             if min_replicas is not None or max_replicas is not None:
                 item = (
-                    ScaleTarget.HORIZONAL_POD_AUTOSCALER,
+                    ScaleTarget.HORIZONTAL_POD_AUTOSCALER,
                     name,
                     namespace,
                     min_replicas,
@@ -306,7 +306,7 @@ async def process_scaling_jobs(queue: asyncio.Queue) -> None:
         match item[0]:
             case ScaleTarget.DEPLOYMENT:
                 await scale_deployment(*item[1:])
-            case ScaleTarget.HORIZONAL_POD_AUTOSCALER:
+            case ScaleTarget.HORIZONTAL_POD_AUTOSCALER:
                 await scale_hpa(*item[1:])
         queue.task_done()
 

@@ -205,7 +205,7 @@ async def test_process_deployment_queue_hpa(queue):
 
     assert queue.qsize() == 1
     item = await queue.get()
-    assert item == (ScaleTarget.HORIZONAL_POD_AUTOSCALER, "web", "prod", 2, 20)
+    assert item == (ScaleTarget.HORIZONTAL_POD_AUTOSCALER, "web", "prod", 2, 20)
 
 
 @pytest.mark.asyncio
