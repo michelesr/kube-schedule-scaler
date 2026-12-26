@@ -236,7 +236,6 @@ async def watch_deployments(ds: DeploymentStore):
 
     logger.info("Watcher task started")
 
-    w = watch.Watch()
     last_resource_version = None
 
     while True:
@@ -245,25 +244,28 @@ async def watch_deployments(ds: DeploymentStore):
             # some clients that stop receiving events; doing a list to get
             # an explicit last_resource_version to pass seems to fix the issue
             if last_resource_version is None:
+                logger.debug("Listing deployments")
                 deployments = await apps_v1.list_deployment_for_all_namespaces()
                 for item in deployments.items:
                     process_watch_event(ds, {"type": "ADDED", "object": item})
                 last_resource_version = deployments.metadata.resource_version
 
-            async for event in w.stream(
-                apps_v1.list_deployment_for_all_namespaces,
-                resource_version=last_resource_version,
-                allow_watch_bookmarks=True,
-                # (connect, read) timeout
-                _request_timeout=(10, 60),
-            ):
-                if not isinstance(event, dict):
-                    logger.warning(f"Skipping non dict event data: {event}")
-                    continue
+            logger.debug("Opening new watch stream")
+            async with watch.Watch() as w:
+                async for event in w.stream(
+                    apps_v1.list_deployment_for_all_namespaces,
+                    resource_version=last_resource_version,
+                    allow_watch_bookmarks=True,
+                    # (connect, read) timeout
+                    _request_timeout=(10, 60),
+                ):
+                    if not isinstance(event, dict):
+                        logger.warning(f"Skipping non dict event data: {event}")
+                        continue
 
-                last_resource_version = process_watch_event(ds, event)
+                    last_resource_version = process_watch_event(ds, event)
 
-                logger.debug(f"Deployments: {ds}")
+                    logger.debug(f"Deployments: {ds}")
 
         except TimeoutError:
             logger.debug("Watch connection timed out, reconnecting")
