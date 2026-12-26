@@ -254,7 +254,8 @@ async def watch_deployments(ds: DeploymentStore):
                 apps_v1.list_deployment_for_all_namespaces,
                 resource_version=last_resource_version,
                 allow_watch_bookmarks=True,
-                timeout_seconds=15,
+                # (connect, read) timeout
+                _request_timeout=(10, 60),
             ):
                 if not isinstance(event, dict):
                     logger.warning(f"Skipping non dict event data: {event}")
