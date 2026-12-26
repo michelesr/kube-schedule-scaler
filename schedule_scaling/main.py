@@ -39,11 +39,17 @@ class ScaleTarget(Enum):
 def parse_schedules(schedules: str, identifier: tuple[str, str]) -> ScheduleActions:
     """Parse the JSON schedule"""
     try:
-        return json.loads(schedules)
+        data = json.loads(schedules)
     except (TypeError, json.JSONDecodeError):
         logger.error("%s - Error in parsing JSON %s", identifier, schedules)
         logger.exception("")
         return []
+
+    if not isinstance(data, list) or not all(isinstance(item, dict) for item in data):
+        logger.error("%s - Schedule annotation must be a JSON list of objects", identifier)
+        return []
+
+    return data
 
 
 def get_delta_sec(schedule: str, timezone_name: str | None = None) -> int:

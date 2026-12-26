@@ -269,3 +269,18 @@ async def test_scale_hpa_partial_patch_max_replicas(mock_autoscaling_v1):
     mock_autoscaling_v1.patch_namespaced_horizontal_pod_autoscaler.assert_called_once_with(
         name="partial-hpa", namespace="my-ns", body={"spec": {"maxReplicas": 5}}
     )
+
+@pytest.mark.parametrize(
+    "raw_json",
+    [
+        '{"schedule": "0 9 * * *", "replicas": 5}',  # JSON object instead of list
+        '[{"schedule": "0 9 * * *", "replicas": 5}, "not-a-dict"]',  # Mixed list
+        '["0 9 * * *"]',  # List of strings
+        "123",  # JSON number
+        "null",  # JSON null
+    ],
+)
+def test_parse_schedules_wrong_structure(raw_json):
+    identifier = ("default", "my-app")
+    result = parse_schedules(raw_json, identifier)
+    assert result == []
