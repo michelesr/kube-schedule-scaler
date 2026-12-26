@@ -237,10 +237,20 @@ async def watch_deployments(ds: DeploymentStore):
 
     while True:
         try:
+            # passing a None resource_version to w.stream() is problematic for
+            # some clients that stop receiving events; doing a list to get 
+            # an explicit last_resource_version to pass seems to fix the issue
+            if last_resource_version is None:
+                deployments = await apps_v1.list_deployment_for_all_namespaces()
+                for item in deployments.items:
+                    process_watch_event(ds, {"type": "ADDED", "object": item})
+                last_resource_version = deployments.metadata.resource_version
+
             async for event in w.stream(
                 apps_v1.list_deployment_for_all_namespaces,
                 resource_version=last_resource_version,
                 allow_watch_bookmarks=True,
+                timeout_seconds=15,
             ):
                 if not isinstance(event, dict):
                     logger.warning(f"Skipping non dict event data: {event}")
@@ -249,6 +259,9 @@ async def watch_deployments(ds: DeploymentStore):
                 last_resource_version = process_watch_event(ds, event)
 
                 logger.debug(f"Deployments: {ds}")
+
+        except TimeoutError:
+            logger.debug("Watch connection timed out, reconnecting")
 
         except ApiException as e:
             logger.error(f"Kubernetes API error: {e}")
