@@ -211,7 +211,7 @@ def process_watch_event(ds: DeploymentStore, event: dict) -> str:
             key = (cast(str, metadata.namespace), cast(str, metadata.name))
 
             if event_type != "DELETED" and (
-                schedules := cast(dict[str, str], metadata.annotations).get(
+                schedules := cast(dict[str, str], metadata.annotations or {}).get(
                     "zalando.org/schedule-actions"
                 )
             ):
